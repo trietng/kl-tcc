@@ -4,11 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Objects;
 
 /**
  * Half-open UTC time interval {@code [start, end)}.
- * Behavior methods are implemented via TDD in Wave 1A.
  */
 public record TimeSlot(Instant start, Instant end) {
 
@@ -21,14 +21,23 @@ public record TimeSlot(Instant start, Instant end) {
     }
 
     public boolean overlaps(TimeSlot other) {
-        throw new UnsupportedOperationException("Implement in Wave 1A TDD");
+        Objects.requireNonNull(other, "other must not be null");
+        return this.start.isBefore(other.end) && this.end.isAfter(other.start);
     }
 
     public boolean isWithinOperatingHours(ZoneId zone, LocalTime openTime, LocalTime closeTime) {
-        throw new UnsupportedOperationException("Implement in Wave 1A TDD");
+        Objects.requireNonNull(zone, "zone must not be null");
+        Objects.requireNonNull(openTime, "openTime must not be null");
+        Objects.requireNonNull(closeTime, "closeTime must not be null");
+        ZonedDateTime startLocal = start.atZone(zone);
+        ZonedDateTime endLocal = end.atZone(zone);
+        return startLocal.toLocalDate().equals(endLocal.toLocalDate())
+                && !startLocal.toLocalTime().isBefore(openTime)
+                && !endLocal.toLocalTime().isAfter(closeTime);
     }
 
     public boolean isInFuture(Clock clock) {
-        throw new UnsupportedOperationException("Implement in Wave 1A TDD");
+        Objects.requireNonNull(clock, "clock must not be null");
+        return start.isAfter(Instant.now(clock));
     }
 }
