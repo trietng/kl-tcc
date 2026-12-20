@@ -10,7 +10,8 @@ Authoritative guidelines for humans and AI agents working in this repository (`c
 - **Root Package & Coordinates**: `com.trietng.scheduler` / Maven `<groupId>com.trietng</groupId>`.
 - **Strict KISS / YAGNI**:
   - Keep the scheduler synchronous (REST + PostgreSQL ACID). Do **not** add an event bus, Transactional Outbox, Redis cache, separate `idempotency_records` table, `request_hash` column, authentication/security boilerplate, or duplicate DDD entity/domain mappers.
-  - Keep JPA `@Entity` classes directly in `domain/`; isolate only the HTTP contract behind immutable `record` DTOs in `api/dto/`.
+  - Keep JPA `@Entity` classes directly in `domain/`; isolate only the HTTP contract behind immutable `record` DTOs in `api/dto/`, mapped at compile time via **MapStruct** (`api/mapper/`).
+  - Use concrete `@Service` classes directly—do **not** introduce redundant single-implementation `*Service` / `*ServiceImpl` pairs unless there are multiple real implementations.
 
 ---
 
@@ -19,10 +20,15 @@ Authoritative guidelines for humans and AI agents working in this repository (`c
 - **Runtime & Build**: Java 25 (LTS) · Spring Boot 4.x (`spring.threads.virtual.enabled=true`) · Apache Maven via wrapper (`./mvnw` / `.\mvnw.cmd`).
 - **Spring Boot 4 Starters**: Use modular Boot 4 starters (`spring-boot-starter-webmvc`, `spring-boot-starter-data-jpa`, `spring-boot-starter-flyway`, `spring-boot-starter-actuator`, `spring-boot-starter-webmvc-test`).
 - **Java 25 Style**:
-  - Prefer immutable Java `record`s for DTOs and value types (`TimeSlot`).
-  - Use constructor injection everywhere (no field `@Autowired`).
+  - Plain Java 25 only (**no Lombok**).
+  - Prefer immutable Java `record`s for DTOs (`api/dto/`) and value types (`TimeSlot`), mapped at the HTTP boundary using **MapStruct 1.6.x** (`componentModel = MappingConstants.ComponentModel.SPRING`, `unmappedTargetPolicy = ReportingPolicy.ERROR`).
+  - Use single-constructor injection everywhere (no field `@Autowired`, no Lombok `@RequiredArgsConstructor`).
   - Keep methods small, focused, and null-safe (JSpecify `@Nullable` where optional; `Objects.requireNonNull` / Bean Validation at boundaries).
   - Use `java.time.Clock` (injected UTC clock) instead of calling `Instant.now()` directly so time-sensitive logic is deterministically testable.
+- **Strict Dependency Policy (`pom.xml` owned by Phase 0 / Orchestrator)**:
+  - **Allowed runtime**: `spring-boot-starter-webmvc`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-flyway`, `flyway-database-postgresql`, `postgresql`, `spring-boot-starter-actuator`, `micrometer-registry-prometheus`, Micrometer/OpenTelemetry tracing bridge, `springdoc-openapi-starter-webmvc-ui` (v3.x), `org.mapstruct:mapstruct` (+ `mapstruct-processor`), `spring-boot-docker-compose` (optional dev).
+  - **Allowed test**: `spring-boot-starter-webmvc-test`, `spring-boot-starter-data-jpa-test`, `spring-boot-starter-test`, `spring-boot-testcontainers`, `testcontainers` (`postgresql`, `junit-jupiter`).
+  - **Forbidden**: Lombok, H2, Spring Security, Guava, Apache Commons, ModelMapper/Dozer, and any unapproved `pom.xml` edits by implementation workers.
 - **Database & Schema**:
   - All primary keys are `BIGINT GENERATED ALWAYS AS IDENTITY`.
   - All schema changes go through versioned Flyway SQL migrations (`src/main/resources/db/migration/V<n>__<description>.sql`); never enable Hibernate `ddl-auto=update`.
