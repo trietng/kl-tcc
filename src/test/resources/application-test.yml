@@ -1,0 +1,14 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+logging:
+  structured:
+    format:
+      console: ""
+  level:
+    com.trietng.scheduler: INFO
