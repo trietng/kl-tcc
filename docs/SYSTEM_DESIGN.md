@@ -5,7 +5,7 @@
 | **Challenge Scenario** | Scenario A: The Unified Service Scheduler (Keyloop **Ownership** Domain) |
 | **Service Layer (Part 2)** | **Backend** (RESTful API, PostgreSQL persistence, OpenAPI 3.1 contract & client test harness) |
 | **Target Stack** | Java 25 (LTS) · Spring Boot 4.x (Virtual Threads) · Apache Maven (`mvnw`) · PostgreSQL 17 (Docker) |
-| **Document Status** | Draft for Architecture Review (Design-First Gate prior to implementation) |
+| **Document Status** | Approved |
 
 ---
 
