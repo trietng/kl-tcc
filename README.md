@@ -56,7 +56,7 @@ docker compose up -d
 ./mvnw spring-boot:run
 ```
 
-> **Note**: `spring-boot-docker-compose` is enabled in `src/main/resources/application.yml` (`lifecycle-management: start-and-stop`), so running `spring-boot:run` directly with Docker running will also auto-start and manage PostgreSQL 17 from `compose.yaml`.
+> **Note**: `spring-boot-docker-compose` defaults to disabled (`SPRING_DOCKER_COMPOSE_ENABLED=false`) in `src/main/resources/application.yml` so `spring-boot:run` connects directly to PostgreSQL on `localhost:5432` (works seamlessly with Docker in WSL or an already-running `docker compose up -d`). Set `SPRING_DOCKER_COMPOSE_ENABLED=true` to have Spring Boot auto-start `compose.yaml` on hosts with a local `docker` CLI.
 
 ### Option B — Multi-Stage Docker Build (App Image)
 
