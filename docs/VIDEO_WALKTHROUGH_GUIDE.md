@@ -115,6 +115,7 @@ Preparation script and screen-share cue sheet for **Deliverable #3** (5–10 min
      ```powershell
      .\mvnw.cmd verify
      ```
+   - Point out **95/95 verified tests** overall (**88/88** Surefire `*Test` + **7/7** Failsafe PostgreSQL 17 `*IT` via Testcontainers).
    - Highlight **5 `*IT.java` files** (`AbstractPostgresIT` shared `postgres:17-alpine` container + 4 concrete Testcontainers suites, 7 `@Test` methods):
      - `BookingFlowIT`: full discovery → availability → booking → conflict → cancel → re-book flow.
      - `GistExclusionIT`: bypasses service layer via JDBC to prove `23P01` exclusion constraints on bay, tech, and vehicle, while allowing adjacent `[10:00, 11:00)` / `[11:00, 12:00)` and overlapping `CANCELLED` rows.
@@ -155,9 +156,11 @@ Preparation script and screen-share cue sheet for **Deliverable #3** (5–10 min
 **Talking Points / Script Cue** (hit all 5 crisp technical nuggets in ~12 seconds each):
 1. **PostgreSQL Rejects `SELECT DISTINCT ... FOR UPDATE`**:
    - Joining `technician_qualifications` with `DISTINCT` fails under `PESSIMISTIC_WRITE` in PostgreSQL. Solved cleanly in `TechnicianRepository.findActiveQualifiedForUpdate` using JPQL `:qualification member of t.qualifications`, which Hibernate compiles into an `EXISTS` subquery with no `DISTINCT`.
-2. **Java 25 + Mockito `5.24.0` Dynamic Agent Attach**:
-   - Running Mockito unit tests on JDK 25 surfaces the dynamic-attach warning/restriction context; keeping our domain rules pure Java kept tests fast and mock-free, while Mockito was reserved strictly for service orchestration boundaries.
-3. **Spring Boot `4.2.1` Modularization & `HttpStatus.valueOf(422)`**:
+2. **Java 25 + Mockito `5.24.0` `-javaagent` Requirement**:
+   - Running Mockito unit tests on a fresh JDK 25 container requires `-javaagent:.../mockito-core-5.24.0.jar` because dynamic self-attach is restricted by default; keeping our domain rules pure Java kept core tests fast and mock-free.
+3. **Non-UTC Host Timezone Trap (`TIME` Columns)**:
+   - Live smoke testing on Windows (`SE Asia Standard Time`, where `1970-01-01` had a `UTC+8` offset) caught `pgjdbc` + `hibernate.jdbc.time_zone: UTC` shifting PostgreSQL `08:30–17:30` operating hours to `16:30–01:30`. Fixed permanently by setting `TimeZone.setDefault(TimeZone.getTimeZone("UTC"))` at the start of `SchedulerApplication.main(...)`.
+4. **Spring Boot `4.2.1` Modularization & `HttpStatus.valueOf(422)`**:
    - Boot 4 splits starters and test slices (`spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`, `spring-boot-starter-data-jpa-test`, `spring-boot-starter-flyway`, `spring-boot-starter-opentelemetry`). In Spring Framework 7, `422` shifted to *Unprocessable Content*, so `GlobalExceptionHandler` explicitly declares `HttpStatus.valueOf(422)`.
 4. **Testcontainers 2.x API & `runtime`-Scoped `PSQLException`**:
    - Testcontainers 2.x uses the non-generic `org.testcontainers.postgresql.PostgreSQLContainer` (`testcontainers-postgresql` / `testcontainers-junit-jupiter` artifacts). Because the PostgreSQL JDBC driver is intentionally `runtime`-scoped in `pom.xml`, `GistExclusionIT` inspects standard `java.sql.SQLException#getSQLState()` for `"23P01"` instead of coupling tests to driver internals.

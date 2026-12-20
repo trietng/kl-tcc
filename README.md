@@ -232,11 +232,25 @@ Includes **4 concrete `*IT` classes** (plus shared `AbstractPostgresIT` Testcont
 - `GistExclusionIT` — Direct SQL proofs that PostgreSQL `btree_gist` rejects overlapping `CONFIRMED` rows on bay, technician, and vehicle (`23P01`), while allowing adjacent `[10:00, 11:00)` / `[11:00, 12:00)` slots and overlapping `CANCELLED` rows.
 - `ConcurrentBookingRaceIT` — Fires **20 parallel Java 25 virtual threads** with 20 distinct vehicles at the single `EV_EQUIPPED` slot at `MAN-NORTH`, asserting exactly `1 × 201 Created`, `19 × 409 Conflict`, and zero `5xx` errors.
 
-> **Honest Verification Note**: All `*IT.java` classes compile cleanly (`BUILD SUCCESS`, 0 errors) against Spring Boot `4.2.1` and Testcontainers 2.x. Because Docker was not installed in the isolated build environment used to author this repository, `.\mvnw.cmd verify` could not start the `postgres:17-alpine` container there and should be executed in a Docker-enabled environment (or CI) to observe the live Testcontainers run.
+**Verified result: `7 tests run, 0 failures, 0 errors, 0 skipped`** (`BUILD SUCCESS` via WSL Docker `26.1.5` running `eclipse-temurin:25-jdk` against `postgres:17-alpine`):
+
+| Integration Suite | Tests | Verified Behavior |
+| :--- | ---: | :--- |
+| `ConcurrentBookingRaceIT` | 1 | **20 parallel Java 25 virtual threads** on 20 distinct vehicles racing for `MAN-NORTH`'s single `EV_EQUIPPED` slot → `1 × 201 Created`, `19 × 409 Conflict`, zero `5xx`, zero `23P01` leaks |
+| `BookingFlowIT` | 1 | Full Flyway-migrated booking, availability updates, `409` exhaustion, `If-Match` cancellation, and re-booking |
+| `GistExclusionIT` | 2 | Direct SQL proofs that PostgreSQL `btree_gist` rejects overlapping `CONFIRMED` bay/tech/vehicle rows (`23P01`), while allowing adjacent `[10:00, 11:00)` / `[11:00, 12:00)` slots and overlapping `CANCELLED` rows |
+| `IdempotencyAndOptimisticLockIT` | 3 | `Idempotency-Key` replay / `422` payload mismatch, `ETag`/`If-Match` `412`, double-cancel `409`, and JPA `@Version` clash |
+| **Total (Failsafe)** | **7** | **All 4 concrete suites + `AbstractPostgresIT` base (`5` `*IT.java` files total)** |
+
+Live smoke verification against `compose.yaml` (`scheduler-postgres` healthy in 5 s) also verified `/actuator/health` (`UP`), `/swagger-ui/index.html` (`200`), all **8/8 steps** of `.\scripts\demo.ps1`, and `/actuator/prometheus` custom `scheduler_*` metrics.
 
 ### Troubleshooting
 
-- **JDK 25 Mockito dynamic agent warning**: On JDK 25, Mockito may print a warning about dynamic agent loading during `.\mvnw.cmd test`; this is benign and does not affect test results.
+- **JDK 25 Mockito agent (`MockMaker`)**: On fresh JDK 25 containers/JVMs, Mockito `5.24.0` dynamic self-attach fails unless passed explicitly as a `-javaagent`:
+  ```bash
+  ./mvnw -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar verify
+  ```
+- **WSL Docker (Windows without Docker Desktop)**: If Docker runs inside WSL rather than Docker Desktop on Windows, run `mvnw verify` inside `eclipse-temurin:25-jdk` with `--network host` and `-v /var/run/docker.sock:/var/run/docker.sock` mounted (stripping CRLF from `mvnw` into `/tmp/mvnw`).
 - **Line endings running `mvnw` in Linux/Docker**: The `Dockerfile` already strips CRLF endings (`sed -i 's/\r$//' mvnw`) before invoking `./mvnw`.
 
 ---
@@ -268,6 +282,10 @@ Once `docs/SYSTEM_DESIGN.md` was approved, I captured all invariants and convent
 - Used `HttpStatus.valueOf(422)` cleanly in `GlobalExceptionHandler` for Spring Framework 7 / Boot `4.2.1` HTTP `422` handling.
 - Used Testcontainers 2.x's non-generic `org.testcontainers.postgresql.PostgreSQLContainer` class with `@ServiceConnection` in `AbstractPostgresIT`.
 - Checked root-cause `java.sql.SQLException#getSQLState()` (`"23P01"`) in `GistExclusionIT` so the PostgreSQL driver can stay strictly `runtime`-scoped in `pom.xml`.
+- Running the live app + `scripts/demo.ps1` against PostgreSQL 17 in WSL Docker on a Windows host (`SE Asia Standard Time`, where `1970-01-01` carried a `UTC+8` offset) caught two real bugs that unit tests alone missed:
+  1. `pgjdbc` + `hibernate.jdbc.time_zone: UTC` shifted PostgreSQL `TIME` columns (`08:30–17:30`) to `16:30–01:30`. Fixed permanently with `TimeZone.setDefault(TimeZone.getTimeZone("UTC"))` in `SchedulerApplication.main(...)`.
+  2. PowerShell 5.1 coerced `[string]$Body = $null` to `""`, causing `Invoke-WebRequest` to fail on `GET` requests in `scripts/demo.ps1`. Fixed by attaching `ContentType` and `Body` only when `-not [string]::IsNullOrEmpty($Body)`.
+- **Combined Verification**: **95/95 tests passing** (`88/88` Surefire `*Test` + `7/7` Failsafe PostgreSQL 17 Testcontainers `*IT` via WSL Docker) plus all `8/8` live `scripts/demo.ps1` steps.
 
 ---
 
