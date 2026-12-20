@@ -18,6 +18,9 @@ function Invoke-Api {
         Headers         = $Headers
         UseBasicParsing = $true
     }
+    if ($PSVersionTable.PSVersion.Major -ge 7) {
+        $params["SkipHttpErrorCheck"] = $true
+    }
     if (-not [string]::IsNullOrEmpty($Body)) {
         $params["ContentType"] = "application/json"
         $params["Body"] = $Body
@@ -25,14 +28,19 @@ function Invoke-Api {
 
     try {
         $resp = Invoke-WebRequest @params
-        $content = $resp.Content
+        $content = [string]$resp.Content
         $etag = $null
         if ($resp.Headers["ETag"]) {
-            $etag = [string]$resp.Headers["ETag"]
+            $etag = [string]($resp.Headers["ETag"] | Select-Object -First 1)
         }
         $json = $null
         if (-not [string]::IsNullOrWhiteSpace($content)) {
-            $json = $content | ConvertFrom-Json
+            try {
+                $json = $content | ConvertFrom-Json
+            }
+            catch {
+                $json = $null
+            }
         }
         return [pscustomobject]@{
             StatusCode = [int]$resp.StatusCode
@@ -47,7 +55,7 @@ function Invoke-Api {
             throw
         }
         $status = [int]$webResp.StatusCode
-        $etag = $webResp.Headers["ETag"]
+        $etag = if ($webResp.Headers["ETag"]) { [string]($webResp.Headers["ETag"] | Select-Object -First 1) } else { $null }
         $reader = New-Object System.IO.StreamReader($webResp.GetResponseStream())
         $content = $reader.ReadToEnd()
         $reader.Close()
@@ -66,6 +74,36 @@ function Invoke-Api {
             Body       = $content
             Json       = $json
         }
+    }
+    catch {
+        if ($null -ne $_.Exception.Response) {
+            $httpResp = $_.Exception.Response
+            $status = [int]$httpResp.StatusCode
+            $etag = $null
+            $content = if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+                [string]$_.ErrorDetails.Message
+            } elseif ($httpResp.Content) {
+                $httpResp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            } else {
+                ""
+            }
+            $json = $null
+            if (-not [string]::IsNullOrWhiteSpace($content)) {
+                try {
+                    $json = $content | ConvertFrom-Json
+                }
+                catch {
+                    $json = $null
+                }
+            }
+            return [pscustomobject]@{
+                StatusCode = $status
+                ETag       = $etag
+                Body       = $content
+                Json       = $json
+            }
+        }
+        throw
     }
 }
 
