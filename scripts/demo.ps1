@@ -28,7 +28,11 @@ function Invoke-Api {
 
     try {
         $resp = Invoke-WebRequest @params
-        $content = [string]$resp.Content
+        $content = if ($resp.Content -is [byte[]]) {
+            [System.Text.Encoding]::UTF8.GetString($resp.Content)
+        } else {
+            [string]$resp.Content
+        }
         $etag = $null
         if ($resp.Headers["ETag"]) {
             $etag = [string]($resp.Headers["ETag"] | Select-Object -First 1)
